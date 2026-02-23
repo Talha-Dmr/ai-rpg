@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -lc 'f=$(jq -r \".tool_input.file_path // empty\"); [ -n \"$f\" ] && npx prettier --write \"$f\"'"
+          },
+          {
+            "type": "command",
+            "command": "bash -lc 'f=$(jq -r \".tool_input.file_path // empty\"); [ -z \"$f\" ] && exit 0; case \"$f\" in *.py) if command -v ruff >/dev/null 2>&1; then ruff format \"$f\" && ruff check \"$f\"; else echo \"ruff not found, skip: $f\"; fi ;; *.sql) echo \"SQL changed: $f\" ;; *) : ;; esac'"
+          }
+        ]
+      }
+    ]
+  }
+}
