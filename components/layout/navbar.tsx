@@ -71,10 +71,14 @@ const Navbar = React.forwardRef<HTMLElement, NavbarProps>(
           {/* Desktop CTA & Theme Toggle */}
           <div className="hidden md:flex md:items-center md:gap-3">
             <ThemeToggle variant="simple" />
-            <Button variant="ghost" size="sm">
-              Sign In
-            </Button>
-            <Button size="sm">Play Now</Button>
+            <Link href="/login">
+              <Button variant="ghost" size="sm">
+                Sign In
+              </Button>
+            </Link>
+            <Link href="/login">
+              <Button size="sm">Play Now</Button>
+            </Link>
           </div>
 
           {/* Mobile Menu Button */}
@@ -111,10 +115,14 @@ const Navbar = React.forwardRef<HTMLElement, NavbarProps>(
                 <ThemeToggle variant="dropdown" className="flex-1" />
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" className="flex-1">
-                  Sign In
-                </Button>
-                <Button className="flex-1">Play Now</Button>
+                <Link href="/login" className="flex-1">
+                  <Button variant="outline" className="w-full">
+                    Sign In
+                  </Button>
+                </Link>
+                <Link href="/login" className="flex-1">
+                  <Button className="w-full">Play Now</Button>
+                </Link>
               </div>
             </div>
           </div>

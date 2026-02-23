@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
+import { supabase } from "@/lib/api-client";
 import {
   Home,
   Compass,
@@ -23,6 +24,7 @@ import {
   ChevronRight,
   PanelLeftClose,
   PanelLeft,
+  LogOut,
 } from "lucide-react";
 
 interface NavItem {
@@ -55,7 +57,19 @@ interface AppSidebarProps {
 
 export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [footerExpanded, setFooterExpanded] = React.useState(!collapsed);
+
+  const handleLogout = async () => {
+    // Clear dev session
+    localStorage.removeItem("dev_session");
+
+    // Sign out from Supabase
+    await supabase.auth.signOut();
+
+    // Redirect to login
+    router.push("/login");
+  };
 
   return (
     <aside
@@ -180,23 +194,34 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
 
       {/* User Section */}
       <div className="border-t border-border p-4">
-        <Link
-          href="/settings"
-          className={cn(
-            "flex items-center gap-3 rounded-lg transition-colors hover:bg-secondary",
-            collapsed && "justify-center",
-          )}
-        >
-          <Avatar size="sm" src={null} alt="User" className="shrink-0" />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/settings"
+            className={cn(
+              "flex items-center gap-3 rounded-lg transition-colors hover:bg-secondary flex-1",
+              collapsed && "justify-center",
+            )}
+          >
+            <Avatar size="sm" src={null} alt="User" className="shrink-0" />
+            {!collapsed && (
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-foreground truncate">
+                  Dev User
+                </p>
+                <p className="text-xs text-foreground-muted">Dev Mode</p>
+              </div>
+            )}
+          </Link>
           {!collapsed && (
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">
-                Username
-              </p>
-              <p className="text-xs text-foreground-muted">Free Plan</p>
-            </div>
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded-lg text-foreground-muted hover:bg-secondary hover:text-foreground transition-colors"
+              title="Log out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           )}
-        </Link>
+        </div>
       </div>
     </aside>
   );

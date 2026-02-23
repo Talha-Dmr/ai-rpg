@@ -4,59 +4,30 @@ import * as React from "react";
 import { CampaignsActionsBar } from "@/components/app/campaigns/campaigns-actions-bar";
 import { CampaignGridCard } from "@/components/app/campaigns/campaign-grid-card";
 import { JoinCampaignModal } from "@/components/app/campaigns/join-campaign-modal";
-
-// Mock data
-const mockCampaigns = [
-  {
-    id: "1",
-    title: "Shadows of Eldoria",
-    worldName: "Eldoria - Realm of Magic",
-    worldBadge: "E",
-    fantasy: "Fantasy",
-    characterName: "Thorin Ironforge",
-    lastPlayed: "2 hours ago",
-  },
-  {
-    id: "2",
-    title: "Space Frontier",
-    worldName: "Nebula Station",
-    worldBadge: "N",
-    fantasy: "Sci-Fi",
-    characterName: "Captain Nova",
-    lastPlayed: "Yesterday",
-  },
-  {
-    id: "3",
-    title: "The Lost Kingdom",
-    worldName: "Aethoria",
-    worldBadge: "A",
-    fantasy: "Dark Fantasy",
-    isSetup: true,
-    lastPlayed: "3 days ago",
-  },
-  {
-    id: "4",
-    title: "Cyberpunk Streets",
-    worldName: "Neon City",
-    worldBadge: "N",
-    fantasy: "Cyberpunk",
-    characterName: "Blade Runner",
-    lastPlayed: "1 week ago",
-  },
-  {
-    id: "5",
-    title: "Mystic Academy",
-    worldName: "Arcanum Institute",
-    worldBadge: "A",
-    fantasy: "Fantasy",
-    characterName: "Apprentice Maya",
-    lastPlayed: "2 weeks ago",
-  },
-];
+import { useWorkspaces, useCampaigns } from "@/hooks/use-api";
 
 export default function CampaignsPage() {
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
   const [showJoinModal, setShowJoinModal] = React.useState(false);
+
+  // Fetch workspaces
+  const {
+    workspaces,
+    loading: loadingWorkspaces,
+    error: workspacesError,
+  } = useWorkspaces();
+
+  // Use first workspace
+  const activeWorkspace = workspaces[0]?.id ?? null;
+
+  // Fetch campaigns for active workspace
+  const {
+    campaigns,
+    loading: loadingCampaigns,
+    error: campaignsError,
+    createCampaign,
+    deleteCampaign,
+  } = useCampaigns(activeWorkspace);
 
   const handleSelect = (id: string, selected: boolean) => {
     setSelectedIds((prev) => {
@@ -70,8 +41,9 @@ export default function CampaignsPage() {
     });
   };
 
-  const handleDeleteSelected = () => {
-    console.log("Delete selected:", Array.from(selectedIds));
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    await Promise.all(ids.map((id) => deleteCampaign(id)));
     setSelectedIds(new Set());
   };
 
@@ -80,9 +52,52 @@ export default function CampaignsPage() {
     setShowJoinModal(false);
   };
 
-  const handleCreateNew = () => {
-    console.log("Create new campaign");
+  const handleCreateNew = async () => {
+    try {
+      await createCampaign({
+        name: "New Campaign",
+        description: "A new adventure awaits",
+      });
+    } catch (err) {
+      console.error("Failed to create campaign:", err);
+    }
   };
+
+  // Loading state
+  if (loadingWorkspaces) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-foreground-muted">Loading...</div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (workspacesError || campaignsError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-red-500">
+          Error: {workspacesError || campaignsError}
+        </div>
+      </div>
+    );
+  }
+
+  // No workspace state
+  if (!activeWorkspace) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-foreground-muted mb-4">
+            You don&apos;t have any workspaces yet.
+          </p>
+          <button className="text-primary hover:underline">
+            Create your first workspace
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen pb-8">
@@ -104,7 +119,11 @@ export default function CampaignsPage() {
 
       {/* Campaign Grid */}
       <div className="px-6">
-        {mockCampaigns.length === 0 ? (
+        {loadingCampaigns ? (
+          <div className="text-center py-16">
+            <p className="text-foreground-muted">Loading campaigns...</p>
+          </div>
+        ) : campaigns.length === 0 ? (
           <div className="text-center py-16">
             <p className="text-foreground-muted mb-4">
               You don&apos;t have any campaigns yet.
@@ -118,10 +137,15 @@ export default function CampaignsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {mockCampaigns.map((campaign) => (
+            {campaigns.map((campaign) => (
               <CampaignGridCard
                 key={campaign.id}
-                {...campaign}
+                id={campaign.id}
+                title={campaign.name}
+                worldName={campaign.description || "No description"}
+                worldBadge={campaign.name[0].toUpperCase()}
+                fantasy={campaign.status}
+                lastPlayed={new Date(campaign.updated_at).toLocaleDateString()}
                 selected={selectedIds.has(campaign.id)}
                 onSelect={(selected) => handleSelect(campaign.id, selected)}
               />

@@ -1,5 +1,6 @@
 import * as React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Play, Sparkles } from "lucide-react";
@@ -71,14 +72,16 @@ const HeroSection = React.forwardRef<HTMLElement, HeroSectionProps>(
 
               {/* CTA Buttons */}
               <div className="mt-10 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">
-                <Button
-                  size="lg"
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  iconPosition="right"
-                  className="btn-glow glow-md"
-                >
-                  Play Now - It&apos;s Free
-                </Button>
+                <Link href="/login">
+                  <Button
+                    size="lg"
+                    icon={<ArrowRight className="h-4 w-4" />}
+                    iconPosition="right"
+                    className="btn-glow glow-md"
+                  >
+                    Play Now - It&apos;s Free
+                  </Button>
+                </Link>
                 <Button
                   variant="outline"
                   size="lg"

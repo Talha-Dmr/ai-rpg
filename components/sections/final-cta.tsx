@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Dices } from "lucide-react";
@@ -51,14 +52,16 @@ const FinalCTA = React.forwardRef<HTMLElement, FinalCTAProps>(
                 Your next great adventure awaits.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-                <Button
-                  size="lg"
-                  className="bg-white text-primary hover:bg-white/90 glow-sm font-semibold"
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  iconPosition="right"
-                >
-                  Play Now - Free
-                </Button>
+                <Link href="/login">
+                  <Button
+                    size="lg"
+                    className="bg-white text-primary hover:bg-white/90 glow-sm font-semibold"
+                    icon={<ArrowRight className="h-4 w-4" />}
+                    iconPosition="right"
+                  >
+                    Play Now - Free
+                  </Button>
+                </Link>
                 <Button
                   size="lg"
                   variant="outline"
