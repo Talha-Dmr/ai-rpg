@@ -7,7 +7,9 @@ import { Search, Filter, ArrowUpDown, Plus } from "lucide-react";
 
 interface EntityFiltersProps {
   searchPlaceholder?: string;
+  searchValue?: string;
   onSearch?: (query: string) => void;
+  onSearchChange?: (query: string) => void;
   onCreate?: () => void;
   className?: string;
 }
@@ -47,18 +49,30 @@ const sortOptions = [
 
 export function EntityFilters({
   searchPlaceholder = "Search...",
+  searchValue: externalSearchValue,
   onSearch,
+  onSearchChange,
   onCreate,
   className,
 }: EntityFiltersProps) {
-  const [searchQuery, setSearchQuery] = React.useState("");
+  const [internalSearchQuery, setInternalSearchQuery] = React.useState("");
   const [showThemeFilter, setShowThemeFilter] = React.useState(false);
   const [selectedTheme, setSelectedTheme] = React.useState<string | null>(null);
   const [sortOption, setSortOption] = React.useState("Last Updated");
 
+  // Use controlled or uncontrolled search value
+  const searchQuery =
+    externalSearchValue !== undefined
+      ? externalSearchValue
+      : internalSearchQuery;
+
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-    onSearch?.(e.target.value);
+    const value = e.target.value;
+    if (externalSearchValue === undefined) {
+      setInternalSearchQuery(value);
+    }
+    onSearch?.(value);
+    onSearchChange?.(value);
   };
 
   return (

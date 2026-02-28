@@ -3,34 +3,75 @@
 import * as React from "react";
 import { GenerationForm } from "@/components/app/image-studio/generation-form";
 import { RecentGenerations } from "@/components/app/image-studio/recent-generations";
-import { Coins } from "lucide-react";
+import { Coins, Loader2, AlertCircle, CheckCircle } from "lucide-react";
+import {
+  useGeneratedImages,
+  useUserCredits,
+  useImageGeneration,
+} from "@/hooks/use-api";
+import type { ImageGenerationMode, ImageSize } from "@/lib/api-client";
 
 export default function ImageStudioPage() {
-  const [isGenerating, setIsGenerating] = React.useState(false);
-  const [credits, setCredits] = React.useState(5);
+  const {
+    images,
+    loading: imagesLoading,
+    refetch: refetchImages,
+  } = useGeneratedImages();
+  const {
+    credits,
+    loading: creditsLoading,
+    refetch: refetchCredits,
+  } = useUserCredits();
+  const {
+    isGenerating,
+    lastGenerated,
+    error: generationError,
+    generateImage,
+  } = useImageGeneration();
+
+  const [successMessage, setSuccessMessage] = React.useState<string | null>(
+    null,
+  );
 
   const handleGenerate = async (params: {
     prompt: string;
-    type: string;
-    model: string;
-    aspectRatio: string;
+    type: ImageGenerationMode;
+    aspectRatio: ImageSize;
   }) => {
-    setIsGenerating(true);
-    console.log("Generating image:", params);
+    setSuccessMessage(null);
 
-    // Simulate generation
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    try {
+      const result = await generateImage({
+        request_id: `gen-${Date.now()}`,
+        mode: params.type,
+        prompt: params.prompt,
+        size_id: params.aspectRatio,
+      });
 
-    // Deduct credits if not free model
-    if (!params.model.includes("sana")) {
-      setCredits((prev) => Math.max(0, prev - 1));
+      setSuccessMessage(
+        `Image generated successfully! ${result.credits_remaining} credits remaining.`,
+      );
+
+      // Refresh the images list and credits
+      refetchImages();
+      refetchCredits();
+    } catch (error) {
+      console.error("Generation failed:", error);
     }
-
-    setIsGenerating(false);
   };
 
   const handleSelectImage = (image: { id: string; prompt: string }) => {
     console.log("Selected image:", image);
+  };
+
+  const handleDeleteImage = async (id: string) => {
+    try {
+      const api = (await import("@/lib/api-client")).api;
+      await api.deleteGeneratedImage(id);
+      refetchImages();
+    } catch (error) {
+      console.error("Failed to delete image:", error);
+    }
   };
 
   return (
@@ -48,13 +89,38 @@ export default function ImageStudioPage() {
           {/* Credits Display */}
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary">
             <Coins className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium text-foreground">
-              {credits}
-            </span>
-            <span className="text-sm text-foreground-muted">credits</span>
+            {creditsLoading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <>
+                <span className="text-sm font-medium text-foreground">
+                  {credits?.balance ?? 0}
+                </span>
+                <span className="text-sm text-foreground-muted">credits</span>
+              </>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Error/Success Messages */}
+      {generationError && (
+        <div className="px-6 mb-4">
+          <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500">
+            <AlertCircle className="h-4 w-4" />
+            <span className="text-sm">{generationError}</span>
+          </div>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="px-6 mb-4">
+          <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-green-500/10 border border-green-500/20 text-green-500">
+            <CheckCircle className="h-4 w-4" />
+            <span className="text-sm">{successMessage}</span>
+          </div>
+        </div>
+      )}
 
       {/* Main Content */}
       <div className="px-6">
@@ -72,17 +138,51 @@ export default function ImageStudioPage() {
             {isGenerating && (
               <div className="rounded-xl border border-border bg-surface p-6">
                 <div className="aspect-square rounded-lg bg-secondary animate-pulse flex items-center justify-center">
-                  <p className="text-foreground-muted text-sm">
-                    Generating your image...
-                  </p>
+                  <div className="text-center">
+                    <Loader2 className="h-8 w-8 animate-spin mx-auto mb-2 text-primary" />
+                    <p className="text-foreground-muted text-sm">
+                      Generating your image...
+                    </p>
+                  </div>
                 </div>
+              </div>
+            )}
+
+            {/* Last Generated Preview */}
+            {lastGenerated && !isGenerating && (
+              <div className="rounded-xl border border-border bg-surface p-6">
+                <h3 className="text-sm font-medium text-foreground mb-3">
+                  Last Generated
+                </h3>
+                <div className="aspect-square rounded-lg bg-secondary overflow-hidden">
+                  <img
+                    src={lastGenerated.image.url}
+                    alt={lastGenerated.image.prompt}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <p className="text-xs text-foreground-muted mt-2 line-clamp-2">
+                  {lastGenerated.image.prompt}
+                </p>
               </div>
             )}
           </div>
 
           {/* Recent Generations */}
           <div className="rounded-xl border border-border bg-surface p-6">
-            <RecentGenerations onSelect={handleSelectImage} />
+            <RecentGenerations
+              images={images.map((img) => ({
+                id: img.id,
+                url: img.url,
+                prompt: img.prompt,
+                model: img.model || "gemini",
+                type: img.mode,
+                createdAt: img.created_at,
+              }))}
+              loading={imagesLoading}
+              onSelect={handleSelectImage}
+              onDelete={handleDeleteImage}
+            />
           </div>
         </div>
       </div>

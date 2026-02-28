@@ -1,7 +1,8 @@
 """GM (Game Master) service using Gemini AI."""
 
+import json
 import logging
-from typing import Any
+from typing import Any, AsyncGenerator
 
 from app.core.config import get_settings
 
@@ -76,6 +77,66 @@ class GMService:
         except Exception as e:
             logger.error(f"Failed to generate GM response: {e}")
             return None
+
+    async def generate_response_stream(
+        self,
+        campaign_context: dict[str, Any],
+        character_info: dict[str, Any] | None,
+        user_action: str,
+        recent_events: list[dict[str, Any]],
+    ) -> AsyncGenerator[dict[str, Any], None]:
+        """
+        Generate a GM response as a stream for SSE.
+
+        Yields SSE-compatible events with:
+        - type: "chunk" | "done" | "error"
+        - content: text chunk (for type="chunk")
+        - event_id: the final event ID (for type="done")
+
+        Args:
+            campaign_context: Campaign details
+            character_info: Player character details
+            user_action: The user's action text
+            recent_events: Recent events for context
+
+        Yields:
+            Dict with streaming event data
+        """
+        model = self._get_model()
+        if model is None:
+            yield {"type": "error", "message": "GM service not available"}
+            return
+
+        prompt = self._build_prompt(
+            campaign_context, character_info, user_action, recent_events
+        )
+
+        full_response = ""
+        try:
+            # Use streaming API
+            response = await model.generate_content_async(
+                prompt,
+                generation_config={"max_output_tokens": 2048},
+                stream=True,
+            )
+
+            async for chunk in response:
+                if chunk.text:
+                    full_response += chunk.text
+                    yield {
+                        "type": "chunk",
+                        "content": chunk.text,
+                    }
+
+            # Signal completion
+            yield {
+                "type": "done",
+                "full_content": full_response,
+            }
+
+        except Exception as e:
+            logger.error(f"Failed to generate GM response stream: {e}")
+            yield {"type": "error", "message": str(e)}
 
     def _build_prompt(
         self,
@@ -157,8 +218,6 @@ IMPORTANT RULES:
 
 3. Do not speak for the player or make decisions for them.
 4. End with something that prompts their next action."""
-
-        return prompt
 
         return prompt
 

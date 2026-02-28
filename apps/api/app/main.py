@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.exceptions import APIError
 from app.core.middleware import LoggingMiddleware, RequestIdMiddleware
-from app.routers import campaigns, characters, events, workspaces
+from app.routers import campaigns, characters, encounters, events, image_studio, party, profile, workshop, worlds, workspaces
 
 settings = get_settings()
 
@@ -103,10 +103,19 @@ def create_app() -> FastAPI:
         }
 
     # Include routers
+    # IMPORTANT: party router must come BEFORE campaigns router
+    # because party has static routes like /campaigns/my-campaigns
+    # that would otherwise be caught by /campaigns/{campaign_id}
     app.include_router(workspaces.router, prefix="/api/v1")
+    app.include_router(party.router, prefix="/api/v1")
     app.include_router(campaigns.router, prefix="/api/v1")
     app.include_router(characters.router, prefix="/api/v1")
     app.include_router(events.router, prefix="/api/v1")
+    app.include_router(encounters.router, prefix="/api/v1")
+    app.include_router(worlds.router, prefix="/api/v1")
+    app.include_router(workshop.router, prefix="/api/v1")
+    app.include_router(image_studio.router, prefix="/api/v1")
+    app.include_router(profile.router, prefix="/api/v1")
 
     return app
 

@@ -5,77 +5,83 @@ import { DashboardCarousel } from "@/components/app/dashboard/dashboard-carousel
 import { WorldCard } from "@/components/app/dashboard/world-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Search, Filter, ArrowUpDown, Star } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Search, Filter, ArrowUpDown, Star, AlertCircle } from "lucide-react";
+import { useWorlds, useWorldThemes } from "@/hooks/use-api";
+import type { WorldListParams } from "@/lib/api-client";
 
-// Mock discover data
-const trendingWorlds = [
-  {
-    id: "1",
-    title: "Eldoria - Realm of Magic",
-    description: "A vast fantasy world filled with ancient magic.",
-    theme: "Fantasy",
-    creator: { name: "WorldBuilder", avatar: null },
-    metrics: { plays: 45420, likes: 12420, clones: 1856 },
-    isFeatured: true,
-  },
-  {
-    id: "2",
-    title: "Neon City 2099",
-    description: "Cyberpunk dystopia in a sprawling megacity.",
-    theme: "Cyberpunk",
-    creator: { name: "NeonDreamer", avatar: null },
-    metrics: { plays: 38750, likes: 9100, clones: 1423 },
-    isFeatured: true,
-  },
-  {
-    id: "3",
-    title: "The Shattered Realms",
-    description: "A world broken by ancient cataclysm.",
-    theme: "Dark Fantasy",
-    creator: { name: "VoidWalker", avatar: null },
-    metrics: { plays: 32100, likes: 7890, clones: 1254 },
-  },
-];
-
-const newWorlds = [
-  {
-    id: "4",
-    title: "Aetheria",
-    description: "Floating islands in an endless sky.",
-    theme: "Fantasy",
-    creator: { name: "SkyPilot", avatar: null },
-    metrics: { plays: 1250, likes: 342, clones: 56 },
-  },
-  {
-    id: "5",
-    title: "Deep Space Station Omega",
-    description: "Survival horror on an abandoned station.",
-    theme: "Horror",
-    creator: { name: "HorrorMaster", avatar: null },
-    metrics: { plays: 890, likes: 234, clones: 45 },
-  },
-];
-
-const topCreators = [
-  { id: "1", name: "WorldBuilder", worlds: 12, plays: 125000 },
-  { id: "2", name: "NeonDreamer", worlds: 8, plays: 98000 },
-  { id: "3", name: "VoidWalker", worlds: 15, plays: 87000 },
+// Default themes to show if API fails or returns empty
+const defaultThemes = [
+  "Fantasy",
+  "Dark Fantasy",
+  "Sci-Fi",
+  "Cyberpunk",
+  "Horror",
+  "Post-Apocalyptic",
+  "Steampunk",
+  "Mystery",
+  "Adventure",
 ];
 
 export default function DiscoverPage() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedTheme, setSelectedTheme] = React.useState<string | null>(null);
+  const [sortBy, setSortBy] = React.useState<"popular" | "new" | "name">(
+    "popular",
+  );
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
 
-  const themes = [
-    "Fantasy",
-    "Dark Fantasy",
-    "Sci-Fi",
-    "Cyberpunk",
-    "Horror",
-    "Post-Apocalyptic",
-    "Steampunk",
-    "Mystery",
-    "Adventure",
+  // Debounce search input
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Build params for API call
+  const params: WorldListParams = React.useMemo(() => {
+    const p: WorldListParams = { sort: sortBy };
+    if (debouncedSearch) p.search = debouncedSearch;
+    if (selectedTheme) p.theme = selectedTheme;
+    return p;
+  }, [debouncedSearch, selectedTheme, sortBy]);
+
+  // Fetch worlds and themes
+  const {
+    worlds,
+    loading: worldsLoading,
+    error: worldsError,
+  } = useWorlds(params);
+  const { themes: apiThemes, loading: themesLoading } = useWorldThemes();
+
+  // Use API themes or fallback to defaults
+  const themes = apiThemes.length > 0 ? apiThemes : defaultThemes;
+
+  // Split worlds into sections
+  const trendingWorlds = React.useMemo(() => {
+    if (!worlds) return [];
+    // For now, just show first 6 as "trending"
+    // In production, this would be based on actual metrics
+    return worlds.slice(0, 6);
+  }, [worlds]);
+
+  const newWorlds = React.useMemo(() => {
+    if (!worlds) return [];
+    // Show worlds sorted by created_at for "new" section
+    return [...worlds]
+      .sort(
+        (a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      )
+      .slice(0, 6);
+  }, [worlds]);
+
+  // Mock top creators (would come from API in production)
+  const topCreators = [
+    { id: "1", name: "WorldBuilder", worlds: 12, plays: 125000 },
+    { id: "2", name: "NeonDreamer", worlds: 8, plays: 98000 },
+    { id: "3", name: "VoidWalker", worlds: 15, plays: 87000 },
   ];
 
   return (
@@ -104,19 +110,27 @@ export default function DiscoverPage() {
           </div>
 
           <Button
-            variant="outline"
+            variant={sortBy === "popular" ? "primary" : "outline"}
             size="sm"
-            icon={<Filter className="h-4 w-4" />}
+            onClick={() => setSortBy("popular")}
           >
-            Filter
+            Popular
           </Button>
 
           <Button
-            variant="outline"
+            variant={sortBy === "new" ? "primary" : "outline"}
             size="sm"
-            icon={<ArrowUpDown className="h-4 w-4" />}
+            onClick={() => setSortBy("new")}
           >
-            Sort
+            New
+          </Button>
+
+          <Button
+            variant={sortBy === "name" ? "primary" : "outline"}
+            size="sm"
+            onClick={() => setSortBy("name")}
+          >
+            Name
           </Button>
         </div>
 
@@ -129,40 +143,135 @@ export default function DiscoverPage() {
           >
             All
           </Badge>
-          {themes.map((theme) => (
-            <Badge
-              key={theme}
-              variant={selectedTheme === theme ? "default" : "secondary"}
-              className="cursor-pointer"
-              onClick={() => setSelectedTheme(theme)}
-            >
-              {theme}
-            </Badge>
-          ))}
+          {themesLoading ? (
+            <div className="flex gap-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-6 w-20" />
+              ))}
+            </div>
+          ) : (
+            themes.map((theme) => (
+              <Badge
+                key={theme}
+                variant={selectedTheme === theme ? "default" : "secondary"}
+                className="cursor-pointer"
+                onClick={() => setSelectedTheme(theme)}
+              >
+                {theme}
+              </Badge>
+            ))
+          )}
         </div>
       </div>
 
-      {/* Trending Section */}
-      <DashboardCarousel
-        title="Trending Worlds"
-        subtitle="Most popular this week"
-        itemWidth="md"
-      >
-        {trendingWorlds.map((world) => (
-          <WorldCard key={world.id} {...world} />
-        ))}
-      </DashboardCarousel>
+      {/* Error State */}
+      {worldsError && (
+        <div className="px-6 mb-6">
+          <div className="flex items-center gap-2 p-4 rounded-lg bg-destructive/10 text-destructive">
+            <AlertCircle className="h-5 w-5" />
+            <span>{worldsError}</span>
+          </div>
+        </div>
+      )}
 
-      {/* New Worlds */}
-      <DashboardCarousel
-        title="New & Noteworthy"
-        subtitle="Fresh worlds worth exploring"
-        itemWidth="md"
-      >
-        {newWorlds.map((world) => (
-          <WorldCard key={world.id} {...world} />
-        ))}
-      </DashboardCarousel>
+      {/* Loading State */}
+      {worldsLoading && (
+        <div className="px-6 mb-6">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-8 w-32" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-4">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <Skeleton key={i} className="h-64 w-full rounded-xl" />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* World Sections - only show when not loading and no error */}
+      {!worldsLoading && !worldsError && (
+        <>
+          {/* Trending Section */}
+          {trendingWorlds.length > 0 && (
+            <DashboardCarousel
+              title="Trending Worlds"
+              subtitle="Most popular this week"
+              itemWidth="md"
+            >
+              {trendingWorlds.map((world) => (
+                <WorldCard
+                  key={world.id}
+                  id={world.id}
+                  title={world.name}
+                  description={world.description || undefined}
+                  image={world.image}
+                  theme={world.theme || undefined}
+                  creator={
+                    world.creator
+                      ? {
+                          name: world.creator.name,
+                          avatar: world.creator.avatar,
+                        }
+                      : undefined
+                  }
+                  metrics={world.metrics}
+                  isFeatured={world.is_featured}
+                />
+              ))}
+            </DashboardCarousel>
+          )}
+
+          {/* New Worlds */}
+          {newWorlds.length > 0 && (
+            <DashboardCarousel
+              title="New & Noteworthy"
+              subtitle="Fresh worlds worth exploring"
+              itemWidth="md"
+            >
+              {newWorlds.map((world) => (
+                <WorldCard
+                  key={world.id}
+                  id={world.id}
+                  title={world.name}
+                  description={world.description || undefined}
+                  image={world.image}
+                  theme={world.theme || undefined}
+                  creator={
+                    world.creator
+                      ? {
+                          name: world.creator.name,
+                          avatar: world.creator.avatar,
+                        }
+                      : undefined
+                  }
+                  metrics={world.metrics}
+                />
+              ))}
+            </DashboardCarousel>
+          )}
+
+          {/* Empty State */}
+          {worlds.length === 0 && (
+            <div className="px-6 py-12 text-center">
+              <p className="text-foreground-muted text-lg">
+                No worlds found
+                {searchQuery && ` matching "${searchQuery}"`}
+                {selectedTheme && ` in "${selectedTheme}"`}
+              </p>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedTheme(null);
+                }}
+              >
+                Clear filters
+              </Button>
+            </div>
+          )}
+        </>
+      )}
 
       {/* Top Creators */}
       <section className="px-6 py-6">

@@ -3,43 +3,21 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Sparkles,
-  RefreshCw,
-  Loader2,
-  ImageIcon,
-  Layers2,
-  Eraser,
-} from "lucide-react";
-
-type GenerationType =
-  | "text-to-image"
-  | "image-to-image"
-  | "combine"
-  | "remove-bg";
-type AspectRatio = "1:1" | "4:3" | "3:4" | "16:9" | "9:16";
+import { Sparkles, RefreshCw, ImageIcon, Layers2, Eraser } from "lucide-react";
+import type { ImageGenerationMode, ImageSize } from "@/lib/api-client";
 
 interface GenerationFormProps {
   onGenerate?: (params: {
     prompt: string;
-    type: GenerationType;
-    model: string;
-    aspectRatio: AspectRatio;
+    type: ImageGenerationMode;
+    aspectRatio: ImageSize;
   }) => void;
   isGenerating?: boolean;
   className?: string;
 }
 
-const models = [
-  { id: "sana", name: "Sana (Free)", isFree: true },
-  { id: "flux-dev", name: "FLUX Dev", isFree: false },
-  { id: "flux-pro", name: "FLUX Pro", isFree: false },
-  { id: "dalle-3", name: "DALL-E 3", isFree: false },
-];
-
 const aspectRatios: {
-  id: AspectRatio;
+  id: ImageSize;
   label: string;
   width: number;
   height: number;
@@ -52,7 +30,7 @@ const aspectRatios: {
 ];
 
 const generationTypes: {
-  id: GenerationType;
+  id: ImageGenerationMode;
   label: string;
   icon: React.ElementType;
   description: string;
@@ -61,7 +39,7 @@ const generationTypes: {
     id: "text-to-image",
     label: "Create",
     icon: Sparkles,
-    description: "Generate from text",
+    description: "Generate from text with Gemini",
   },
   {
     id: "image-to-image",
@@ -89,9 +67,8 @@ export function GenerationForm({
   className,
 }: GenerationFormProps) {
   const [prompt, setPrompt] = React.useState("");
-  const [type, setType] = React.useState<GenerationType>("text-to-image");
-  const [model, setModel] = React.useState("sana");
-  const [aspectRatio, setAspectRatio] = React.useState<AspectRatio>("1:1");
+  const [type, setType] = React.useState<ImageGenerationMode>("text-to-image");
+  const [aspectRatio, setAspectRatio] = React.useState<ImageSize>("1:1");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +77,6 @@ export function GenerationForm({
     onGenerate?.({
       prompt: prompt.trim(),
       type,
-      model,
       aspectRatio,
     });
   };
@@ -108,17 +84,15 @@ export function GenerationForm({
   const handleReset = () => {
     setPrompt("");
     setType("text-to-image");
-    setModel("sana");
     setAspectRatio("1:1");
   };
 
-  const selectedModel = models.find((m) => m.id === model);
   const selectedType = generationTypes.find((t) => t.id === type);
 
   return (
     <form onSubmit={handleSubmit} className={cn("space-y-4", className)}>
       {/* Generation Type Tabs */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 flex-wrap">
         {generationTypes.map((gt) => {
           const Icon = gt.icon;
           const isActive = type === gt.id;
@@ -158,40 +132,12 @@ export function GenerationForm({
         </p>
       </div>
 
-      {/* Model Selection */}
-      <div>
-        <label className="block text-sm font-medium text-foreground mb-2">
-          Model
-        </label>
-        <div className="relative">
-          <select
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring appearance-none"
-          >
-            {models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-          {selectedModel?.isFree && (
-            <Badge
-              variant="secondary"
-              className="absolute right-8 top-1/2 -translate-y-1/2 text-xs"
-            >
-              Free
-            </Badge>
-          )}
-        </div>
-      </div>
-
       {/* Aspect Ratio */}
       <div>
         <label className="block text-sm font-medium text-foreground mb-2">
           Size
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {aspectRatios.map((ar) => {
             const isActive = aspectRatio === ar.id;
             return (
@@ -241,9 +187,7 @@ export function GenerationForm({
           className="flex-1"
           icon={!isGenerating ? <Sparkles className="h-4 w-4" /> : undefined}
         >
-          {isGenerating
-            ? "Generating..."
-            : `Generate Image${selectedModel?.isFree ? " (Free)" : ""}`}
+          {isGenerating ? "Generating..." : "Generate Image"}
         </Button>
       </div>
     </form>

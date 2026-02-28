@@ -1,10 +1,12 @@
 """Events API router for game events."""
 
+import json
 import logging
 from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 
 from app.core.security import get_current_user
 from app.models.event import (
@@ -277,3 +279,152 @@ async def create_dice_roll(
         "data": result_data,
         "requestId": "dice-roll",
     }
+
+
+# ============================================================================
+# V2 Streaming Endpoints (SSE)
+# ============================================================================
+
+
+@router.post("/v2/gm-response")
+async def gm_response_stream(
+    campaign_id: str,
+    data: EventCreate,
+    user: dict = Depends(get_current_user),
+    event_service: EventService = Depends(get_event_service),
+    campaign_service: CampaignService = Depends(get_campaign_service),
+    gm_service: GMService = Depends(get_gm_service),
+) -> StreamingResponse:
+    """
+    Submit a user action and get a streaming GM response via SSE.
+
+    This endpoint streams the GM response as Server-Sent Events (SSE).
+    Event format:
+    - data: {"type": "chunk", "content": "..."}  - Text chunk
+    - data: {"type": "done", "event_id": "..."}  - Completion with event ID
+    - data: {"type": "error", "message": "..."}  - Error
+    """
+    # Verify user has access to the campaign
+    campaign = await campaign_service.get_campaign(campaign_id, user["id"])
+
+    # Create the user event first
+    user_event = await event_service.create_event(campaign_id, user["id"], data)
+
+    async def generate():
+        try:
+            # Get recent events for context
+            recent_events = await event_service.get_recent_events(campaign_id, limit=10)
+
+            full_content = ""
+
+            async for chunk in gm_service.generate_response_stream(
+                campaign_context=campaign,
+                character_info=None,
+                user_action=data.content,
+                recent_events=recent_events,
+            ):
+                if chunk["type"] == "chunk":
+                    full_content += chunk.get("content", "")
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                elif chunk["type"] == "done":
+                    full_content = chunk.get("full_content", full_content)
+                    # Save the GM event
+                    if full_content:
+                        gm_event = await event_service.create_gm_event(
+                            campaign_id, full_content
+                        )
+                        yield f"data: {json.dumps({'type': 'done', 'event_id': str(gm_event['id'])})}\n\n"
+                    else:
+                        yield f"data: {json.dumps({'type': 'done', 'event_id': None})}\n\n"
+                elif chunk["type"] == "error":
+                    yield f"data: {json.dumps(chunk)}\n\n"
+
+        except Exception as e:
+            logger.error(f"Error in GM response stream: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/v2/encounter-gm-response")
+async def encounter_gm_response_stream(
+    campaign_id: str,
+    data: dict,
+    user: dict = Depends(get_current_user),
+    event_service: EventService = Depends(get_event_service),
+    campaign_service: CampaignService = Depends(get_campaign_service),
+    gm_service: GMService = Depends(get_gm_service),
+) -> StreamingResponse:
+    """
+    Get a streaming GM response for encounter/combat actions via SSE.
+
+    This endpoint is specifically for combat scenarios and includes
+    encounter context in the prompt.
+
+    Request body should include:
+    - action: The combat action description
+    - encounter_context: Current encounter state (optional)
+    - actor_name: Name of the acting character/monster
+    """
+    # Verify user has access to the campaign
+    campaign = await campaign_service.get_campaign(campaign_id, user["id"])
+
+    action = data.get("action", "")
+    encounter_context = data.get("encounter_context", "")
+    actor_name = data.get("actor_name", "Unknown")
+
+    # Build combat-specific prompt
+    combat_action = f"[COMBAT] {actor_name}: {action}"
+    if encounter_context:
+        combat_action = f"{encounter_context}\n\n{combat_action}"
+
+    async def generate():
+        try:
+            # Get recent events for context
+            recent_events = await event_service.get_recent_events(campaign_id, limit=10)
+
+            full_content = ""
+
+            async for chunk in gm_service.generate_response_stream(
+                campaign_context=campaign,
+                character_info=None,
+                user_action=combat_action,
+                recent_events=recent_events,
+            ):
+                if chunk["type"] == "chunk":
+                    full_content += chunk.get("content", "")
+                    yield f"data: {json.dumps(chunk)}\n\n"
+                elif chunk["type"] == "done":
+                    full_content = chunk.get("full_content", full_content)
+                    # Save the GM event
+                    if full_content:
+                        gm_event = await event_service.create_gm_event(
+                            campaign_id, full_content
+                        )
+                        yield f"data: {json.dumps({'type': 'done', 'event_id': str(gm_event['id'])})}\n\n"
+                    else:
+                        yield f"data: {json.dumps({'type': 'done', 'event_id': None})}\n\n"
+                elif chunk["type"] == "error":
+                    yield f"data: {json.dumps(chunk)}\n\n"
+
+        except Exception as e:
+            logger.error(f"Error in encounter GM response stream: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

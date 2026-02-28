@@ -13,23 +13,122 @@ import {
   Image,
   Send,
 } from "lucide-react";
+import {
+  type DiceRollRequest,
+  type RollType,
+  type RollMode,
+} from "@/lib/api-client";
 
 interface ChatInputProps {
   onSendMessage: (content: string) => void;
+  onRollDice?: (request: DiceRollRequest) => void;
   isLoading?: boolean;
   className?: string;
 }
 
 type InputMode = "talk" | "narrate" | "ooc";
 
+// Parse /roll commands from text
+function parseRollCommand(text: string): {
+  isRoll: boolean;
+  request?: DiceRollRequest;
+  remaining?: string;
+} {
+  const rollPattern = /^\/roll\s+(.+?)(?:\s+(.*))?$/i;
+  const match = text.match(rollPattern);
+
+  if (!match) {
+    return { isRoll: false };
+  }
+
+  const rollSpec = match[1].toLowerCase();
+  const description = match[2] || "";
+
+  // Check for advantage/disadvantage
+  let mode: RollMode = "normal";
+  let cleanSpec = rollSpec;
+
+  if (rollSpec.includes("adv") || rollSpec.includes("advantage")) {
+    mode = "advantage";
+    cleanSpec = rollSpec.replace(/\s*(adv|advantage)\s*/gi, "").trim();
+  } else if (rollSpec.includes("dis") || rollSpec.includes("disadvantage")) {
+    mode = "disadvantage";
+    cleanSpec = rollSpec.replace(/\s*(dis|disadvantage)\s*/gi, "").trim();
+  }
+
+  // Parse dice notation or roll type
+  const dicePattern = /^(\d+)?d(\d+)([+-]\d+)?$/;
+  const diceMatch = cleanSpec.match(dicePattern);
+
+  if (diceMatch) {
+    // Custom dice notation
+    return {
+      isRoll: true,
+      request: {
+        dice_notation: cleanSpec,
+        mode,
+        description,
+      },
+    };
+  }
+
+  // Check for roll types
+  const rollTypes: Record<string, { type: RollType; notation?: string }> = {
+    attack: { type: "attack" },
+    hit: { type: "attack" },
+    skill: { type: "skill_check" },
+    check: { type: "skill_check" },
+    save: { type: "saving_throw" },
+    saving: { type: "saving_throw" },
+    damage: { type: "damage" },
+    dmg: { type: "damage" },
+  };
+
+  for (const [key, config] of Object.entries(rollTypes)) {
+    if (cleanSpec.includes(key)) {
+      // Extract modifier if present
+      const modMatch = cleanSpec.match(/([+-]\d+)/);
+      const modifier = modMatch ? parseInt(modMatch[1]) : 0;
+
+      return {
+        isRoll: true,
+        request: {
+          roll_type: config.type,
+          mode,
+          modifier,
+          description,
+        },
+      };
+    }
+  }
+
+  // Default: d20 roll with modifier if specified
+  const modMatch = cleanSpec.match(/^([+-]?\d+)?$/);
+  if (modMatch) {
+    return {
+      isRoll: true,
+      request: {
+        roll_type: "custom",
+        mode,
+        modifier: modMatch[1] ? parseInt(modMatch[1]) : 0,
+        description,
+      },
+    };
+  }
+
+  return { isRoll: false };
+}
+
 export function ChatInput({
   onSendMessage,
+  onRollDice,
   isLoading,
   className,
 }: ChatInputProps) {
   const [message, setMessage] = React.useState("");
   const [mode, setMode] = React.useState<InputMode>("talk");
   const [isRecording, setIsRecording] = React.useState(false);
+  const [showRollMenu, setShowRollMenu] = React.useState(false);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
 
   const modeConfig = {
@@ -50,7 +149,13 @@ export function ChatInput({
     e.preventDefault();
     if (!message.trim() || isLoading) return;
 
-    onSendMessage(message.trim());
+    // Check for /roll command
+    const parsed = parseRollCommand(message.trim());
+    if (parsed.isRoll && parsed.request && onRollDice) {
+      onRollDice(parsed.request);
+    } else {
+      onSendMessage(message.trim());
+    }
     setMessage("");
   };
 
@@ -63,8 +168,26 @@ export function ChatInput({
 
   const handleVoiceToggle = () => {
     setIsRecording(!isRecording);
-    // Voice recording logic would go here
   };
+
+  const handleQuickRoll = (rollType: RollType, mode: RollMode = "normal") => {
+    if (onRollDice) {
+      onRollDice({
+        roll_type: rollType,
+        mode,
+        description: `Quick ${rollType.replace("_", " ")} roll`,
+      });
+    }
+    setShowRollMenu(false);
+  };
+
+  const rollMenuItems = [
+    { label: "d20 (Attack)", type: "attack" as RollType },
+    { label: "d20 (Skill)", type: "skill_check" as RollType },
+    { label: "d20 (Save)", type: "saving_throw" as RollType },
+    { label: "2d6", type: "custom" as RollType, notation: "2d6" },
+    { label: "1d8", type: "custom" as RollType, notation: "1d8" },
+  ];
 
   return (
     <div className={cn("border-t border-border bg-surface p-4", className)}>
@@ -100,7 +223,7 @@ export function ChatInput({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={`${modeConfig[mode].description}...`}
+            placeholder={`${modeConfig[mode].description}... (try /roll d20+5)`}
             rows={1}
             className={cn(
               "w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 pr-24",
@@ -116,13 +239,58 @@ export function ChatInput({
 
           {/* Quick Actions */}
           <div className="absolute right-2 bottom-1.5 flex items-center gap-1">
-            <button
-              type="button"
-              className="rounded p-1.5 text-foreground-subtle hover:text-foreground hover:bg-secondary transition-colors"
-              title="Roll Dice"
-            >
-              <Dices className="h-4 w-4" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowRollMenu(!showRollMenu)}
+                className={cn(
+                  "rounded p-1.5 transition-colors",
+                  showRollMenu
+                    ? "text-primary bg-primary/10"
+                    : "text-foreground-subtle hover:text-foreground hover:bg-secondary",
+                )}
+                title="Roll Dice"
+              >
+                <Dices className="h-4 w-4" />
+              </button>
+
+              {/* Roll Menu Dropdown */}
+              {showRollMenu && (
+                <div className="absolute bottom-full right-0 mb-1 w-40 rounded-lg border border-border bg-surface shadow-lg py-1 z-10">
+                  {rollMenuItems.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => {
+                        if (item.notation) {
+                          onRollDice?.({
+                            dice_notation: item.notation,
+                            description: item.label,
+                          });
+                        } else {
+                          handleQuickRoll(item.type);
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 text-left text-sm hover:bg-secondary transition-colors"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                  <div className="border-t border-border my-1" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMessage("/roll d20 ");
+                      setShowRollMenu(false);
+                      inputRef.current?.focus();
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-sm text-foreground-muted hover:bg-secondary transition-colors"
+                  >
+                    Custom roll...
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               className="rounded p-1.5 text-foreground-subtle hover:text-foreground hover:bg-secondary transition-colors"
@@ -170,8 +338,8 @@ export function ChatInput({
 
       {/* Mode Description */}
       <p className="mt-2 text-xs text-foreground-subtle">
-        {modeConfig[mode].description}. Press Enter to send, Shift+Enter for new
-        line.
+        {modeConfig[mode].description}. Use{" "}
+        <code className="bg-secondary px-1 rounded">/roll d20+5</code> for dice.
       </p>
     </div>
   );

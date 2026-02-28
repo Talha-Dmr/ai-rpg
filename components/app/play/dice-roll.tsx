@@ -13,11 +13,17 @@ interface DiceRollProps {
   rollType?: string;
   advantage?: boolean;
   disadvantage?: boolean;
+  isCriticalHit?: boolean;
+  isCriticalMiss?: boolean;
   className?: string;
 }
 
 function getDiceColor(dice: string): string {
-  switch (dice.toLowerCase()) {
+  // Handle notations like "1d20", "2d6", etc.
+  const match = dice.toLowerCase().match(/d(\d+)/);
+  const diceSize = match ? `d${match[1]}` : dice.toLowerCase();
+
+  switch (diceSize) {
     case "d4":
       return "bg-red-500";
     case "d6":
@@ -37,14 +43,6 @@ function getDiceColor(dice: string): string {
   }
 }
 
-function isCriticalHit(dice: string, result: number): boolean {
-  return dice.toLowerCase() === "d20" && result === 20;
-}
-
-function isCriticalFail(dice: string, result: number): boolean {
-  return dice.toLowerCase() === "d20" && result === 1;
-}
-
 export function DiceRoll({
   dice,
   result,
@@ -53,10 +51,15 @@ export function DiceRoll({
   rollType,
   advantage,
   disadvantage,
+  isCriticalHit: propCriticalHit,
+  isCriticalMiss: propCriticalMiss,
   className,
 }: DiceRollProps) {
-  const criticalHit = isCriticalHit(dice, result);
-  const criticalFail = isCriticalFail(dice, result);
+  // Use props if provided, otherwise detect from dice/result
+  const criticalHit =
+    propCriticalHit ?? (dice.toLowerCase().includes("d20") && result === 20);
+  const criticalFail =
+    propCriticalMiss ?? (dice.toLowerCase().includes("d20") && result === 1);
   const diceColor = getDiceColor(dice);
 
   return (

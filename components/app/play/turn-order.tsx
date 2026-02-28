@@ -3,66 +3,11 @@
 import * as React from "react";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { useActiveEncounter, useEncounterActions } from "@/hooks/use-api";
+import type { Combatant, CombatantStatus } from "@/lib/api-client";
 
-interface Combatant {
-  id: string;
-  name: string;
-  initiative: number;
-  hp: number;
-  maxHp: number;
-  status: "unscathed" | "minor_injuries" | "bloodied" | "critical";
-  isPlayer: boolean;
-}
-
-const mockCombatants: Combatant[] = [
-  {
-    id: "1",
-    name: "Thorin",
-    initiative: 18,
-    hp: 45,
-    maxHp: 45,
-    status: "unscathed",
-    isPlayer: true,
-  },
-  {
-    id: "2",
-    name: "Goblin 1",
-    initiative: 14,
-    hp: 7,
-    maxHp: 7,
-    status: "unscathed",
-    isPlayer: false,
-  },
-  {
-    id: "3",
-    name: "Elara",
-    initiative: 12,
-    hp: 28,
-    maxHp: 32,
-    status: "minor_injuries",
-    isPlayer: true,
-  },
-  {
-    id: "4",
-    name: "Goblin 2",
-    initiative: 8,
-    hp: 0,
-    maxHp: 7,
-    status: "critical",
-    isPlayer: false,
-  },
-  {
-    id: "5",
-    name: "Grimjaw",
-    initiative: 6,
-    hp: 38,
-    maxHp: 52,
-    status: "bloodied",
-    isPlayer: true,
-  },
-];
-
-function getStatusColor(status: Combatant["status"]): string {
+function getStatusColor(status: CombatantStatus): string {
   switch (status) {
     case "unscathed":
       return "bg-green-500";
@@ -72,36 +17,153 @@ function getStatusColor(status: Combatant["status"]): string {
       return "bg-orange-500";
     case "critical":
       return "bg-red-500";
+    case "dead":
+      return "bg-gray-500";
     default:
       return "bg-gray-500";
   }
 }
 
 function getHpPercentage(combatant: Combatant): number {
-  return Math.max(0, Math.min(100, (combatant.hp / combatant.maxHp) * 100));
+  return Math.max(0, Math.min(100, (combatant.hp / combatant.max_hp) * 100));
 }
 
-export function TurnOrder() {
-  const [currentTurn, setCurrentTurn] = React.useState(0);
-  const [round, setRound] = React.useState(1);
+interface TurnOrderProps {
+  campaignId: string;
+  currentCharacterId?: string;
+}
 
-  const sortedCombatants = React.useMemo(
-    () => [...mockCombatants].sort((a, b) => b.initiative - a.initiative),
-    [],
+export function TurnOrder({ campaignId, currentCharacterId }: TurnOrderProps) {
+  const { encounter, loading, error, refetch } = useActiveEncounter(campaignId);
+  const actions = useEncounterActions(campaignId);
+
+  // Sort combatants by turn order
+  const sortedCombatants = React.useMemo(() => {
+    if (!encounter) return [];
+    return encounter.turn_order
+      .map((id) => encounter.combatants.find((c) => c.id === id))
+      .filter(Boolean) as Combatant[];
+  }, [encounter]);
+
+  // Get current combatant
+  const currentCombatantId =
+    encounter?.turn_order[encounter.current_turn_index];
+  const currentCombatant = encounter?.combatants.find(
+    (c) => c.id === currentCombatantId,
   );
+
+  // Check if it's the current player's turn
+  const isPlayerTurn =
+    currentCombatant?.is_player && currentCombatant?.id === currentCharacterId;
+
+  // Check if it's an NPC turn
+  const isNPCTurn = currentCombatant && !currentCombatant.is_player;
+
+  // Handle end turn
+  const handleEndTurn = async () => {
+    if (!currentCombatantId || !currentCharacterId) return;
+    const result = await actions.endPlayerTurn(
+      currentCharacterId,
+      currentCombatantId,
+    );
+    if (result) {
+      refetch();
+    }
+  };
+
+  // Handle NPC turn
+  const handleRunNPCTurn = async () => {
+    if (!currentCombatantId) return;
+    const result = await actions.runNPCTurn(currentCombatantId);
+    if (result) {
+      refetch();
+    }
+  };
+
+  // Loading state
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="text-sm text-foreground-muted">
+          Loading encounter...
+        </div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <div className="text-sm text-red-500">{error}</div>
+        <Button size="sm" variant="outline" onClick={refetch}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  // No active encounter
+  if (!encounter) {
+    return (
+      <div className="space-y-4">
+        <div className="text-sm text-foreground-muted">No active encounter</div>
+        <Button
+          size="sm"
+          onClick={() => actions.startEncounter({}).then(refetch)}
+          disabled={actions.isStarting}
+        >
+          {actions.isStarting ? "Starting..." : "Start Encounter"}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
       {/* Round Info */}
       <div className="flex items-center justify-between text-sm">
         <span className="text-foreground-muted">Round</span>
-        <span className="font-medium text-foreground">{round}</span>
+        <span className="font-medium text-foreground">{encounter.round}</span>
       </div>
+
+      {/* Current Turn Actions */}
+      {currentCombatant && (
+        <div className="space-y-2">
+          <div className="text-xs text-foreground-muted">
+            Current:{" "}
+            <span className="font-medium text-foreground">
+              {currentCombatant.name}
+            </span>
+          </div>
+          {isPlayerTurn && (
+            <Button
+              size="sm"
+              className="w-full"
+              onClick={handleEndTurn}
+              disabled={actions.isEndingTurn}
+            >
+              {actions.isEndingTurn ? "Ending..." : "End Turn"}
+            </Button>
+          )}
+          {isNPCTurn && (
+            <Button
+              size="sm"
+              className="w-full"
+              variant="secondary"
+              onClick={handleRunNPCTurn}
+              disabled={actions.isRunningNPC}
+            >
+              {actions.isRunningNPC ? "Running..." : "Run NPC Turn"}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Combatant List */}
       <div className="space-y-2">
         {sortedCombatants.map((combatant, index) => {
-          const isCurrentTurn = index === currentTurn;
+          const isCurrentTurn = combatant.id === currentCombatantId;
           const isDead = combatant.hp <= 0;
 
           return (
@@ -128,7 +190,7 @@ export function TurnOrder() {
               {/* Avatar */}
               <Avatar
                 size="sm"
-                src={null}
+                src={combatant.avatar_url || null}
                 alt={combatant.name}
                 className={cn(isDead && "grayscale")}
               />
@@ -142,6 +204,11 @@ export function TurnOrder() {
                   )}
                 >
                   {combatant.name}
+                  {!combatant.is_player && (
+                    <span className="ml-1 text-xs text-foreground-muted">
+                      (NPC)
+                    </span>
+                  )}
                 </p>
 
                 {/* HP Bar */}
@@ -158,12 +225,27 @@ export function TurnOrder() {
 
               {/* HP Text */}
               <span className="text-xs text-foreground-muted">
-                {combatant.hp}/{combatant.maxHp}
+                {combatant.hp}/{combatant.max_hp}
               </span>
             </div>
           );
         })}
       </div>
+
+      {/* Error display */}
+      {actions.error && (
+        <div className="text-xs text-red-500">{actions.error}</div>
+      )}
+
+      {/* End Encounter Button */}
+      <Button
+        size="sm"
+        variant="destructive"
+        className="w-full"
+        onClick={() => actions.endEncounter().then(refetch)}
+      >
+        End Encounter
+      </Button>
     </div>
   );
 }

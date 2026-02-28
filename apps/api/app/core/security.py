@@ -200,6 +200,20 @@ async def get_current_user(
     Raises:
         UnauthorizedError: If no valid token is provided
     """
+    # Dev mode: allow requests without auth in development
+    if settings.debug and settings.environment == "development":
+        # Check for dev bypass header or missing credentials
+        dev_bypass = request.headers.get("X-Dev-Bypass", "false")
+        if dev_bypass == "true" or credentials is None:
+            user_info = {
+                "id": "00000000-0000-0000-0000-000000000001",
+                "email": "dev@example.com",
+                "role": "authenticated",
+            }
+            state_dict = {"user": user_info}
+            request.state._state.update(state_dict)  # type: ignore[union-attr]
+            return user_info
+
     if credentials is None:
         raise UnauthorizedError("Missing authorization header")
 

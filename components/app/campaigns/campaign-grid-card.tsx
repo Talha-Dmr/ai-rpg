@@ -58,7 +58,7 @@ export function CampaignGridCard({
         />
       </div>
 
-      <Link href={`/campaigns/${id}/play`} className="block">
+      <Link href={`/app/${id}/play`} className="block">
         {/* Character Portrait */}
         <div className="relative h-44 bg-secondary overflow-hidden">
           {characterPortrait ? (

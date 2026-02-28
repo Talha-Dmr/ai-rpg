@@ -15,6 +15,7 @@ export default function CampaignsPage() {
     workspaces,
     loading: loadingWorkspaces,
     error: workspacesError,
+    createWorkspace,
   } = useWorkspaces();
 
   // Use first workspace
@@ -83,6 +84,17 @@ export default function CampaignsPage() {
     );
   }
 
+  const handleCreateWorkspace = async () => {
+    try {
+      await createWorkspace({
+        name: "My Workspace",
+        slug: `workspace-${Date.now()}`,
+      });
+    } catch (err) {
+      console.error("Failed to create workspace:", err);
+    }
+  };
+
   // No workspace state
   if (!activeWorkspace) {
     return (
@@ -91,7 +103,10 @@ export default function CampaignsPage() {
           <p className="text-foreground-muted mb-4">
             You don&apos;t have any workspaces yet.
           </p>
-          <button className="text-primary hover:underline">
+          <button
+            onClick={handleCreateWorkspace}
+            className="text-primary hover:underline"
+          >
             Create your first workspace
           </button>
         </div>

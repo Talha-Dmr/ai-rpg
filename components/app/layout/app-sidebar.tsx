@@ -123,9 +123,12 @@ export function AppSidebar({ collapsed = false, onToggle }: AppSidebarProps) {
       {/* Main Navigation */}
       <nav className="flex-1 space-y-1 px-2 py-2">
         {mainNavItems.map((item) => {
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/" && pathname.startsWith(item.href));
+          // For Home (/app), only exact match
+          // For others, use startsWith but exclude when it's a subset of another route
+          const isHome = item.href === "/app";
+          const isActive = isHome
+            ? pathname === "/app"
+            : pathname === item.href || pathname.startsWith(item.href + "/");
 
           return (
             <Link
